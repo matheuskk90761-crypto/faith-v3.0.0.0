@@ -1,0 +1,54 @@
+name: Build Faith Sensi V3 APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Extract project ZIP
+        run: unzip -q FaithSensi_V3_GitHub_Ready.zip -d project
+
+      - name: Install dependency
+        run: python -m pip install --upgrade pip cryptography
+
+      - name: Prepare signing files
+        env:
+          SIGNING_KEY: ${{ secrets.FAITH_SIGNING_KEY }}
+          SIGNING_CERT: ${{ secrets.FAITH_SIGNING_CERT }}
+        run: |
+          test -n "$SIGNING_KEY" || (echo "FAITH_SIGNING_KEY ausente"; exit 1)
+          test -n "$SIGNING_CERT" || (echo "FAITH_SIGNING_CERT ausente"; exit 1)
+          mkdir -p project/signing
+          printf '%s' "$SIGNING_KEY" > project/signing/key.pem
+          printf '%s' "$SIGNING_CERT" > project/signing/cert.pem
+          chmod 600 project/signing/key.pem
+
+      - name: Build APK
+        run: |
+          python project/tools/build_apk.py \
+            --src project/base/faith_sensi_v2.apk \
+            --www project/www \
+            --out FaithSensi_V3.apk \
+            --api-url https://faithl-license.matheuskk9071.workers.dev \
+            --key project/signing/key.pem \
+            --cert project/signing/cert.pem
+
+      - name: Verify APK
+        run: python project/tools/verify_apk.py FaithSensi_V3.apk project/base/faith_sensi_v2.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FaithSensi_V3
+          path: FaithSensi_V3.apk
+          if-no-files-found: error
